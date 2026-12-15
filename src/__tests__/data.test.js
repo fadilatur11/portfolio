@@ -1,11 +1,12 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync, existsSync } from 'node:fs'
-import { featured, archive } from '../data/projects.js'
+import { existsSync } from 'node:fs'
+import { featured, archive, archivePreviews } from '../data/projects.js'
 
 describe('data integrity', () => {
   it('has exactly 6 featured projects and 7 archive names', () => {
     expect(featured).toHaveLength(6)
     expect(archive).toHaveLength(7)
+    expect(archivePreviews.map((project) => project.name)).toEqual(archive)
   })
 
   it('every featured project has complete fields', () => {
@@ -18,14 +19,16 @@ describe('data integrity', () => {
     }
   })
 
-  it('every featured image path exists under public/', () => {
-    for (const p of featured) {
+  it('every project image path exists under public/', () => {
+    for (const p of [...featured, ...archivePreviews]) {
       const path = p.img.replace(/^\//, '')
-      expect(existsSync(path), `missing asset: ${path}`).toBe(true)
+      expect(existsSync('public/' + path), `missing asset: ${path}`).toBe(true)
     }
   })
 
   it('CV pdf exists in public/cv', () => {
-    expect(existsSync('public/cv/CV FADILATUR ROKHMAN-compressed.pdf')).toBe(true)
+    expect(existsSync('public/cv/CV FADILATUR ROKHMAN-compressed.pdf')).toBe(
+      true,
+    )
   })
 })

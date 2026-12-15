@@ -61,4 +61,18 @@ export const featured = [
   }
 ]
 
-export const archive = ["Rilis ID", "Watyutink", "Utakatiotak", "Epaper Topskor", "Lemeleh", "Detik Brandstudio", "Oulu"]
+export const archivePreviews = [
+  ['Rilis ID', '06rilis'],
+  ['Watyutink', '07watyutink'],
+  ['Utakatiotak', '08uao'],
+  ['Epaper Topskor', '09epaper'],
+  ['Lemeleh', '12lemeleh'],
+  ['Detik Brandstudio', '13brandstudio'],
+  ['Oulu', '14oulu'],
+].map(([name, file], i) => ({
+  name,
+  img: `/img/portfolio/${file}.png`,
+  num: String(i + 1).padStart(2, '0'),
+}))
+
+export const archive = archivePreviews.map(({ name }) => name)

@@ -1,0 +1,15 @@
+{
+  "prd": "PRD-001-akses-publik-server-cron (draft di chat, tidak ada file PRD)",
+  "project_gid": "c2c97cb3-61e7-4d4f-84b9-163392e14156",
+  "epic": {"id": "1f185859-5224-4f4c-a1e5-efd050a1959b", "key": "OSR-459"},
+  "stories": [
+    {"id": "a7586c65-59fe-4c3f-8654-96f4c42eb061", "key": "OSR-461", "name": "Layanan HTTP/HTTPS publik via load balancer",
+     "tasks": [{"key":"OSR-470"},{"key":"OSR-469"},{"key":"OSR-468"},{"key":"OSR-467"},{"key":"OSR-466"},{"key":"OSR-465"}]},
+    {"id": "c629c858-b080-40ac-b00d-465447cee489", "key": "OSR-460", "name": "Akses SSH/admin ke Server Cron Olsera New",
+     "tasks": [{"key":"OSR-464"},{"key":"OSR-463"},{"key":"OSR-462"}]},
+    {"id": "60d45107-24ef-45ca-bec4-eaf6cc6c9135", "key": "OSR-471", "name": "API publik via NLB dengan Elastic IP (IP publik tetap)",
+     "tasks": [{"key":"OSR-476"},{"key":"OSR-475"},{"key":"OSR-474"},{"key":"OSR-473"},{"key":"OSR-472"}]},
+    {"id": "425c001a-1289-4ee1-b838-cecbbc35ea97", "key": "OSR-478", "name": "Aktifkan routing API paragon di nginx instance cron",
+     "tasks": [{"key":"OSR-482"},{"key":"OSR-481"},{"key":"OSR-480"},{"key":"OSR-479"}]}
+  ]
+}

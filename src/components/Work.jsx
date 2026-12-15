@@ -1,188 +1,237 @@
-import { useEffect, useRef } from 'react'
-import { motion, useMotionValue, useMotionValueEvent, useScroll, useTransform } from 'framer-motion'
-import { featured, archive } from '../data/projects.js'
+import { useRef, useState, useEffect } from 'react'
+import { motion, AnimatePresence, useIsPresent } from 'framer-motion'
+import { featured, archivePreviews } from '../data/projects.js'
 import MaskedHeading from './MaskedHeading.jsx'
+import { Arrow, Stepper } from './Stepper.jsx'
 import { useReducedMotion } from '../hooks/useReducedMotion.js'
 import { useTilt } from '../hooks/useTilt.js'
-import { useStreamOnView } from '../hooks/useStreamOnView.js'
-import { EXPO, SOFT, groupProps } from '../lib/motion.js'
+import { EXPO, revealProps } from '../lib/motion.js'
 
-/* "+7" numeral: rises with a slight scale settle, driven by the work-archive
-   group trigger (one IO on a full-width element — a narrow child with its own
-   rootMargin inset would risk never intersecting). */
-const ARCHIVE_COUNT = {
-  hidden: { opacity: 0, y: 34, scale: 0.94 },
-  show: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.7, ease: EXPO, delay: 0.1 } },
-}
+const collections = [
+  { label: 'Featured', projects: featured },
+  { label: 'Archive', projects: archivePreviews },
+]
 
-/**
- * CaseCard — one featured case file. The motion.li keeps its framer entrance
- * untouched; ALL card content lives inside .case-inner, the tilt-transform
- * element. useTilt writes --rx/--ry (±4°), --gx/--gy (pointer glow) and
- * --img-x/--img-y (opposing inner image parallax) on the li; CSS consumes
- * them on .case-inner / the screenshot. Inert on touch and reduced motion.
- */
-function CaseCard({ project, index, reduced }) {
-  const tilt = useTilt({ maxTilt: 4, glow: true, parallax: 10 })
-
+function ProjectImage({ project, direction, reduced }) {
+  const [status, setStatus] = useState('loading')
+  const present = useIsPresent()
   return (
-    <motion.li
-      ref={tilt.ref}
-      className="case-card"
-      initial={reduced ? undefined : { opacity: 0, y: 44, clipPath: 'inset(0 0 16% 0)' }}
-      whileInView={reduced ? undefined : { opacity: 1, y: 0, clipPath: 'inset(0 0 0% 0)' }}
-      viewport={{ once: true, margin: '-8% 0px' }}
-      transition={{ duration: 0.7, ease: EXPO, delay: (index % 2) * 0.08 }}
+    <motion.div
+      className={
+        'project-image project-image--' +
+        (project.type ? project.num : 'archive')
+      }
+      aria-hidden={!present}
+      inert={!present}
+      initial={
+        reduced
+          ? false
+          : {
+              clipPath:
+                direction > 0 ? 'inset(0 0 0 100%)' : 'inset(0 100% 0 0)',
+            }
+      }
+      animate={{ clipPath: 'inset(0 0% 0 0%)' }}
+      exit={
+        reduced
+          ? undefined
+          : { opacity: 0, transition: { delay: 0.44, duration: 0.24 } }
+      }
+      transition={{ ease: EXPO, duration: reduced ? 0 : 0.68 }}
     >
-      <div className="case-inner">
-        <div className="case-head">
-          <span className="case-ref mono-label">case://{project.num}</span>
-          <h3 className="case-name">{project.name}</h3>
-          <motion.span
-            className={`badge badge-${project.status.toLowerCase()}`}
-            initial={reduced ? undefined : { opacity: 0, scale: 0.6 }}
-            whileInView={reduced ? undefined : { opacity: 1, scale: 1 }}
-            viewport={{ once: true, margin: '-8% 0px' }}
-            transition={{ type: 'spring', stiffness: 420, damping: 24, delay: 0.22 + (index % 2) * 0.08 }}
-          >
-            <i className="badge-tick" aria-hidden="true" />
-            {project.status}
-          </motion.span>
+      {status === 'error' ? (
+        <div className="failed-preview" role="alert">
+          <p>Couldn’t load the preview for {project.name}.</p>
+          <button onClick={() => setStatus('loading')}>Try again</button>
         </div>
-        <div className={`case-view case-view--${project.num}`}>
-          <motion.div
-            className="case-view-media"
-            initial={reduced ? undefined : { scale: 1.06 }}
-            whileInView={reduced ? undefined : { scale: 1 }}
-            viewport={{ once: true, margin: '-8% 0px' }}
-            transition={{ duration: 0.9, ease: EXPO, delay: 0.1 + (index % 2) * 0.08 }}
-          >
-            <img src={project.img} alt="" width="1600" height="1000" loading="lazy" decoding="async" />
-          </motion.div>
-          <span className="case-chip">{project.type} / {project.year}</span>
-        </div>
-        <p className="case-desc">{project.desc}</p>
-      </div>
-    </motion.li>
+      ) : (
+        <>
+          {status === 'loading' && (
+            <span role="status" className="loading">
+              Loading preview…
+            </span>
+          )}
+          <img
+            className={status}
+            alt={project.title || project.name}
+            src={project.img}
+            loading="lazy"
+            decoding="async"
+            draggable={false}
+            onLoad={() => setStatus('ready')}
+            onError={() => setStatus('error')}
+          />
+        </>
+      )}
+    </motion.div>
   )
 }
 
-/**
- * Work — "case files": each project reads like a reviewed file, header row with
- * a case:// reference and verdict badge, screenshot in a diff-view frame.
- * Full-motion pass: header lines masked-rise (staggered), cards clip-reveal
- * from the bottom edge, screenshots settle 1.06 → 1 on enter (hover 1.045 via
- * CSS on the inner img), verdict badges pop with a spring, the +7 numeral rises.
- * PFR-010 continuous layer: cards gain a physical tilt/glow/parallax hover
- * (useTilt) and the archive ticker skews with scroll velocity (±1.2° clamp) —
- * reading speed, one focal language. Screenshots are art-directed: browser
- * chrome/taskbar is cropped out per image (--img-zoom/--img-tx/--img-ty map
- * in main.css) and each frame carries a mono caption chip (type — year).
- * Entrances are once-only and rest at fully-visible states; under reduced
- * motion nothing is initially hidden and the skew/tilt stay inert.
- */
 export default function Work() {
-  const tickerRef = useRef(null)
-  const workRef = useRef(null)
+  const [collection, setCollection] = useState(0)
+  const [active, setActive] = useState(0)
+  const [direction, setDirection] = useState(1)
   const reduced = useReducedMotion()
-  // section lines stream once on view (PFR-010d) — same motion language as hero
-  const kickerRef = useRef(null)
-  const archiveLabelRef = useRef(null)
-  useStreamOnView(kickerRef)
-  useStreamOnView(archiveLabelRef)
+  const index = useRef(null)
+  const touch = useRef(null)
+  const tilt = useTilt({ maxTilt: 2.5, glow: false, parallax: 0 })
+  const { projects } = collections[collection]
+  const project = projects[active]
 
-  // Opposing-row parallax: the section header drifts slightly against scroll.
-  const { scrollYProgress } = useScroll({ target: workRef, offset: ['start end', 'end start'] })
-  const headY = useTransform(scrollYProgress, [0, 1], [52, -52])
-
-  // Ticker skew = reading speed: manual, deterministic scroll velocity
-  // (px/sec, sampled from scrollY change events). QA live 2026-11-15 proved
-  // useVelocity(scrollY) stayed 0 on this framer-motion v14 build while the
-  // scrollY MotionValue itself updated (ScrollProgress scrubbed from the very
-  // same source), so the chain below deliberately does not touch that code
-  // path. The velocity maps PROPORTIONALLY onto ±1.2° (0 → 1500 px/s = full
-  // skew, clamped outside) instead of a raw clamp: a raw px/s clamp would
-  // saturate at 1.2° for any real scroll speed (binary indicator) and freeze
-  // there after the last change event — the proportional map decays to exact
-  // 0° at rest. jsdom (no scroll events) is a no-op. framer writes the
-  // transform on .ticker-skew; the CSS keyframe translation stays on the
-  // inner ul, so the two never fight.
-  const { scrollY } = useScroll()
-  const velocityMV = useMotionValue(0)
-  const last = useRef(null)
-  useMotionValueEvent(scrollY, 'change', (y) => {
-    const now = performance.now()
-    if (last.current && now > last.current.t) {
-      velocityMV.set(((y - last.current.y) / (now - last.current.t)) * 1000)
-    }
-    last.current = { y, t: now }
-  })
-  const skewY = useTransform(velocityMV, [-1500, 1500], ['-1.2deg', '1.2deg'])
-
+  // The mobile index scrolls independently. Keep its selection on screen
+  // without shifting the document or interrupting vertical swipe gestures.
   useEffect(() => {
-    const el = tickerRef.current
-    if (!el || !('IntersectionObserver' in window)) return undefined
-    const io = new IntersectionObserver(([entry]) => {
-      el.classList.toggle('is-paused', !entry.isIntersecting)
-    })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [])
+    const list = index.current
+    const row = list.children[active]
+    if (list.scrollWidth > list.clientWidth) {
+      list.scrollTo({
+        left: row.offsetLeft + (row.clientWidth - list.clientWidth) / 2,
+        behavior: reduced ? 'instant' : 'smooth',
+      })
+    }
+  }, [active, collection, reduced])
 
+  function select(number, step) {
+    setDirection(step ?? (number > active ? 1 : -1))
+    setActive((number + projects.length) % projects.length)
+  }
+
+  function navigate(event) {
+    const { key } = event
+    if (
+      ![
+        'ArrowRight',
+        'ArrowDown',
+        'ArrowLeft',
+        'ArrowUp',
+        'Home',
+        'End',
+      ].includes(key)
+    )
+      return
+    event.preventDefault()
+    const next =
+      key === 'Home'
+        ? 0
+        : key === 'End'
+          ? projects.length - 1
+          : active + (['ArrowRight', 'ArrowDown'].includes(key) ? 1 : -1)
+    select(next)
+    if (index.current.contains(event.target)) {
+      const row =
+        index.current.children[(next + projects.length) % projects.length]
+      row.querySelector('button').focus()
+    }
+  }
+
+  function swipe(event) {
+    if (!touch.current) return
+    const dx = event.changedTouches[0].clientX - touch.current.clientX
+    const dy = event.changedTouches[0].clientY - touch.current.clientY
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4)
+      select(active + (dx < 0 ? 1 : -1))
+    touch.current = null
+  }
 
   return (
-    <section className="work" id="work" ref={workRef}>
-      <motion.header
-        className="work-head"
-        style={reduced ? undefined : { y: headY }}
-        {...groupProps(reduced, { step: 0.07, delayChildren: 0.05, margin: '-10% 0px' })}
-      >
-        <motion.p className="work-kicker mono-label" variants={reduced ? undefined : SOFT} ref={kickerRef}>
-          case files / reviewed &amp; shipped
-        </motion.p>
-        <MaskedHeading as="h2" className="work-title display-1" lines={['Selected', 'work']} inherited />
-        <motion.p className="work-meta mono-meta" variants={reduced ? undefined : SOFT}>
-          6 featured / 7 more<br />2017-2024
-        </motion.p>
-      </motion.header>
-
-      <ul className="case-list" role="list">
-        {featured.map((p, i) => (
-          <CaseCard key={p.num} project={p} index={i} reduced={reduced} />
-        ))}
-      </ul>
-
-      <motion.div
-        className="work-archive"
-        {...groupProps(reduced, { step: 0.1, delayChildren: 0.05, margin: '-10% 0px' })}
-      >
-        <motion.p
-          className="archive-count display-2"
-          variants={reduced ? undefined : ARCHIVE_COUNT}
+    <section id="work" className="work" aria-label="Portfolio">
+      <header className="work-head">
+        <MaskedHeading
+          className="work-title display"
+          lines={['Selected work']}
+        />
+        <div
+          className="collections"
+          role="group"
+          aria-label="Project collection"
         >
-          +7
-        </motion.p>
-        <motion.div className="archive-body" variants={reduced ? undefined : SOFT}>
-          <p className="archive-label mono-label" ref={archiveLabelRef}>More shipped projects</p>
-          <div className="ticker" ref={tickerRef}>
-            <motion.div className="ticker-skew" style={reduced ? undefined : { skewY }}>
-              <ul className="ticker-track" role="list" aria-label="Archive project names">
-                <li className="ticker-group">
-                  {archive.map((n) => (
-                    <span key={n} className="ticker-name">{n}</span>
-                  ))}
-                </li>
-                <li className="ticker-group" aria-hidden="true">
-                  {archive.map((n) => (
-                    <span key={n} className="ticker-name">{n}</span>
-                  ))}
-                </li>
-              </ul>
-            </motion.div>
+          {collections.map(({ label, projects }, i) => (
+            <button
+              key={label}
+              aria-pressed={collection === i}
+              onClick={() => {
+                if (collection === i) return
+                setDirection(i > collection ? 1 : -1)
+                setCollection(i)
+                setActive(0)
+              }}
+            >
+              {label} <sup>{String(projects.length).padStart(2, '0')}</sup>
+            </button>
+          ))}
+        </div>
+      </header>
+      <div className="gallery" onKeyDown={navigate}>
+        <ol
+          ref={index}
+          className="project-index"
+          aria-label={collections[collection].label + ' projects'}
+        >
+          {projects.map((item, i) => (
+            <li key={item.name}>
+              <button
+                aria-pressed={i === active}
+                aria-controls="project-preview"
+                onClick={() => select(i)}
+              >
+                <span className="number">{item.num}</span>
+                <span>{item.name}</span>
+                {active === i && (
+                  <motion.i
+                    layoutId={reduced ? undefined : 'pointer'}
+                    transition={{ duration: 0.38, ease: EXPO }}
+                  >
+                    <Arrow />
+                  </motion.i>
+                )}
+              </button>
+            </li>
+          ))}
+        </ol>
+        <motion.div
+          id="project-preview"
+          {...revealProps(reduced, { y: 38 })}
+          onTouchStart={(e) => {
+            touch.current = e.touches.length === 1 ? e.touches[0] : null
+          }}
+          onTouchCancel={() => {
+            touch.current = null
+          }}
+          onTouchEnd={swipe}
+        >
+          <div className="project-frame" ref={tilt.ref}>
+            <div className="screen">
+              <AnimatePresence initial={false}>
+                <ProjectImage
+                  key={project.img}
+                  project={project}
+                  reduced={reduced}
+                  direction={direction}
+                />
+              </AnimatePresence>
+            </div>
+          </div>
+          <div className="project-caption">
+            <div aria-live="polite" aria-atomic="true">
+              <div key={project.name}>
+                <h3>{project.name}</h3>
+                {project.type && (
+                  <p className="project-type">
+                    {project.type} · {project.year}
+                  </p>
+                )}
+                {project.desc && <p className="case-desc">{project.desc}</p>}
+              </div>
+            </div>
+            <Stepper
+              name="project"
+              index={active}
+              count={projects.length}
+              onChange={select}
+            />
           </div>
         </motion.div>
-      </motion.div>
-
+      </div>
     </section>
   )
 }
